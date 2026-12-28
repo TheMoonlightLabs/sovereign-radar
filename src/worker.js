@@ -143,22 +143,54 @@ function isPrivate172(hostname) {
 }
 
 /**
- * Live Probe Probe: Pings target URL and returns status, latency, and contract compliance.
+ * Live Probe: Pings target URL with manual redirect validation (max 3 hops) and 8s timeout.
+ * Defense against open-redirect SSRF bypasses.
  */
-async function probeTarget(targetUrl) {
+async function probeTarget(targetUrl, maxRedirects = 3) {
   const start = Date.now();
+  let currentUrl = targetUrl;
   try {
-    const res = await fetch(targetUrl, {
-      method: "GET",
-      headers: { "User-Agent": "SovereignRadar-Probe/1.1.0" },
-      redirect: "follow"
-    });
-    const latency_ms = Date.now() - start;
+    for (let hop = 0; hop <= maxRedirects; hop++) {
+      const check = validateTargetUrl(currentUrl);
+      if (!check.valid) {
+        return {
+          ok: false,
+          status: 0,
+          latency_ms: Date.now() - start,
+          error: check.error
+        };
+      }
+      const res = await fetch(check.url, {
+        method: "GET",
+        headers: { "User-Agent": "SovereignRadar-Probe/1.2.1" },
+        redirect: "manual",
+        signal: AbortSignal.timeout(8000)
+      });
+      if (res.status >= 300 && res.status < 400) {
+        const location = res.headers.get("location");
+        if (!location) {
+          return {
+            ok: false,
+            status: res.status,
+            latency_ms: Date.now() - start,
+            error: "Redirect missing Location header"
+          };
+        }
+        currentUrl = new URL(location, check.url).toString();
+        continue;
+      }
+      return {
+        ok: res.ok,
+        status: res.status,
+        latency_ms: Date.now() - start,
+        error: null
+      };
+    }
     return {
-      ok: res.ok,
-      status: res.status,
-      latency_ms: latency_ms,
-      error: null
+      ok: false,
+      status: 0,
+      latency_ms: Date.now() - start,
+      error: "Too many redirects"
     };
   } catch (err) {
     return {
