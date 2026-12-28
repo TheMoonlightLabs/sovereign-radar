@@ -48,7 +48,7 @@ def fetch_json(url, timeout=5):
     except Exception as e:
         return {"error": str(e)}
 
-def probe_url(base_url, path, timeout=4):
+def probe_url(base_url, path, timeout=2.5):
     target = base_url.rstrip('/') + path
     start = time.time()
     try:
@@ -109,7 +109,7 @@ def probe_worker(w):
     }
 
 def run_worker_sweep():
-    with concurrent.futures.ThreadPoolExecutor(max_workers=10) as executor:
+    with concurrent.futures.ThreadPoolExecutor(max_workers=15) as executor:
         results = list(executor.map(probe_worker, WORKERS))
     results.sort(key=lambda x: (-x["reliability_score"], x["root"]["latency_ms"]))
     return results
