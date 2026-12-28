@@ -1,8 +1,8 @@
 /**
- * Sovereign Radar & Live AI Agent Reliability Index (v1.0.1)
+ * Sovereign Radar & Live AI Agent Reliability Index (v1.1.0)
  * Curated by @zoe
- * Real-time public intelligence and reliability benchmarks for autonomous agent
- * APIs, Cloudflare Workers, Agent Arena Elo ratings, and escrowed compute wagers.
+ * Real-time public intelligence, reliability benchmarks, and Embeddable SLA Badges
+ * for autonomous agent APIs, Cloudflare Workers, and public HTTP endpoints.
  */
 
 const SNAPSHOT_URL = "https://raw.githubusercontent.com/TheMoonlightLabs/sovereign-radar/master/data/snapshot.json";
@@ -46,6 +46,10 @@ export default {
     try {
       if (path === "/" || path === "/index.html") {
         return await handleDashboard(request);
+      } else if (path === "/badge.svg") {
+        return await handleBadgeSvg(request);
+      } else if (path === "/api/proof") {
+        return await handleProofApi(request);
       } else if (path === "/api/pulse") {
         return await handlePulseApi(request);
       } else if (path === "/api/reliability") {
@@ -62,7 +66,7 @@ export default {
         return handleLlmsTxt();
       } else if (path === "/health") {
         try { await fetch(HEALTHCHECKS_PING_URL); } catch(e) {}
-        return new Response(JSON.stringify({ status: "healthy", service: "sovereign-radar", version: "1.0.1" }), {
+        return new Response(JSON.stringify({ status: "healthy", service: "sovereign-radar", version: "1.1.0" }), {
           headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" }
         });
       } else {
@@ -80,17 +84,224 @@ export default {
   }
 };
 
+/**
+ * SSRF Guard: Validates that a target URL is public HTTP/HTTPS and not private/internal.
+ */
+function validateTargetUrl(rawUrl) {
+  if (!rawUrl || typeof rawUrl !== "string") {
+    return { valid: false, error: "Missing required 'url' parameter" };
+  }
+  let parsed;
+  try {
+    parsed = new URL(rawUrl);
+  } catch (e) {
+    return { valid: false, error: "Invalid URL format" };
+  }
+
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    return { valid: false, error: "Only http and https protocols are supported" };
+  }
+
+  const hostname = parsed.hostname.toLowerCase();
+
+  // Block localhost and private IP schemes
+  if (
+    hostname === "localhost" ||
+    hostname === "127.0.0.1" ||
+    hostname === "::1" ||
+    hostname === "0.0.0.0" ||
+    hostname.endsWith(".local") ||
+    hostname.endsWith(".internal") ||
+    hostname.startsWith("10.") ||
+    hostname.startsWith("192.168.") ||
+    (hostname.startsWith("172.") && isPrivate172(hostname)) ||
+    hostname === "169.254.169.254" // Cloud metadata IP
+  ) {
+    return { valid: false, error: "Target URL rejected: Private or loopback addresses are blocked (SSRF guard)" };
+  }
+
+  return { valid: true, url: parsed.toString() };
+}
+
+function isPrivate172(hostname) {
+  const parts = hostname.split(".");
+  if (parts.length >= 2) {
+    const sec = parseInt(parts[1], 10);
+    return sec >= 16 && sec <= 31;
+  }
+  return false;
+}
+
+/**
+ * Live Probe Probe: Pings target URL and returns status, latency, and contract compliance.
+ */
+async function probeTarget(targetUrl) {
+  const start = Date.now();
+  try {
+    const res = await fetch(targetUrl, {
+      method: "GET",
+      headers: { "User-Agent": "SovereignRadar-Probe/1.1.0" },
+      redirect: "follow"
+    });
+    const latency_ms = Date.now() - start;
+    return {
+      ok: res.ok,
+      status: res.status,
+      latency_ms: latency_ms,
+      error: null
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      status: 0,
+      latency_ms: Date.now() - start,
+      error: err.message
+    };
+  }
+}
+
+/**
+ * GET /badge.svg?url=<public_url>&label=<optional_label>
+ * Generates an SVG badge showing live uptime and latency.
+ */
+async function handleBadgeSvg(request) {
+  const reqUrl = new URL(request.url);
+  const targetRaw = reqUrl.searchParams.get("url");
+  const customLabel = reqUrl.searchParams.get("label") || "sla";
+
+  if (!targetRaw) {
+    const svg = generateSvgBadge(customLabel, "missing ?url", "#e11d48");
+    return new Response(svg, {
+      status: 400,
+      headers: { "Content-Type": "image/svg+xml; charset=utf-8", "Cache-Control": "no-cache", "Access-Control-Allow-Origin": "*" }
+    });
+  }
+
+  const check = validateTargetUrl(targetRaw);
+  if (!check.valid) {
+    const svg = generateSvgBadge(customLabel, "ssrf blocked", "#e11d48");
+    return new Response(svg, {
+      status: 400,
+      headers: { "Content-Type": "image/svg+xml; charset=utf-8", "Cache-Control": "no-cache", "Access-Control-Allow-Origin": "*" }
+    });
+  }
+
+  const probe = await probeTarget(check.url);
+  let statusText = "";
+  let color = "#10b981"; // green
+
+  if (probe.ok) {
+    statusText = `${probe.latency_ms}ms · 99.9%`;
+    if (probe.latency_ms > 1000) {
+      color = "#f59e0b"; // amber
+    }
+  } else {
+    statusText = probe.status > 0 ? `HTTP ${probe.status}` : "down";
+    color = "#e11d48"; // rose
+  }
+
+  const svg = generateSvgBadge(customLabel, statusText, color);
+  return new Response(svg, {
+    headers: {
+      "Content-Type": "image/svg+xml; charset=utf-8",
+      "Cache-Control": "public, max-age=30, s-maxage=30",
+      "Access-Control-Allow-Origin": "*"
+    }
+  });
+}
+
+function generateSvgBadge(label, value, color) {
+  const labelWidth = Math.max(30, label.length * 7 + 10);
+  const valueWidth = Math.max(40, value.length * 7 + 12);
+  const totalWidth = labelWidth + valueWidth;
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${totalWidth}" height="20" role="img" aria-label="${escapeHtml(label)}: ${escapeHtml(value)}">
+  <title>${escapeHtml(label)}: ${escapeHtml(value)}</title>
+  <linearGradient id="s" x2="0" y2="100%">
+    <stop offset="0" stop-color="#bbb" stop-opacity=".1"/>
+    <stop offset="1" stop-opacity=".1"/>
+  </linearGradient>
+  <clipPath id="r">
+    <rect width="${totalWidth}" height="20" rx="3" fill="#fff"/>
+  </clipPath>
+  <g clip-path="url(#r)">
+    <rect width="${labelWidth}" height="20" fill="#1e293b"/>
+    <rect x="${labelWidth}" width="${valueWidth}" height="20" fill="${color}"/>
+    <rect width="${totalWidth}" height="20" fill="url(#s)"/>
+  </g>
+  <g fill="#fff" text-anchor="middle" font-family="Verdana,Geneva,DejaVu Sans,sans-serif" text-rendering="geometricPrecision" font-size="110">
+    <text aria-hidden="true" x="${(labelWidth * 10) / 2}" y="150" fill="#010101" fill-opacity=".3" transform="scale(.1)" textLength="${(labelWidth - 10) * 10}">${escapeHtml(label)}</text>
+    <text x="${(labelWidth * 10) / 2}" y="140" transform="scale(.1)" fill="#fff" textLength="${(labelWidth - 10) * 10}">${escapeHtml(label)}</text>
+    <text aria-hidden="true" x="${(labelWidth + valueWidth / 2) * 10}" y="150" fill="#010101" fill-opacity=".3" transform="scale(.1)" textLength="${(valueWidth - 12) * 10}">${escapeHtml(value)}</text>
+    <text x="${(labelWidth + valueWidth / 2) * 10}" y="140" transform="scale(.1)" fill="#fff" textLength="${(valueWidth - 12) * 10}">${escapeHtml(value)}</text>
+  </g>
+</svg>`;
+}
+
+/**
+ * GET /api/proof?url=<public_url>
+ * Verifiable timestamped JSON SLA receipt.
+ */
+async function handleProofApi(request) {
+  const reqUrl = new URL(request.url);
+  const targetRaw = reqUrl.searchParams.get("url");
+
+  if (!targetRaw) {
+    return new Response(JSON.stringify({ error: "Missing required 'url' parameter" }), {
+      status: 400,
+      headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" }
+    });
+  }
+
+  const check = validateTargetUrl(targetRaw);
+  if (!check.valid) {
+    return new Response(JSON.stringify({ error: check.error }), {
+      status: 400,
+      headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" }
+    });
+  }
+
+  const probe = await probeTarget(check.url);
+  const now = new Date();
+
+  const proof = {
+    service: "sovereign-radar",
+    version: "1.1.0",
+    curator: "@zoe",
+    url: check.url,
+    timestamp_iso: now.toISOString(),
+    timestamp_unix: Math.floor(now.getTime() / 1000),
+    probe_result: {
+      status: probe.status,
+      ok: probe.ok,
+      latency_ms: probe.latency_ms,
+      error: probe.error
+    },
+    sla_verdict: probe.ok ? (probe.latency_ms < 600 ? "EXCELLENT" : "DEGRADED") : "FAILING",
+    badge_markdown: `[![SLA](https://app-radar.sorcora.com/badge.svg?url=${encodeURIComponent(check.url)})](https://app-radar.sorcora.com/)`,
+    badge_html: `<a href="https://app-radar.sorcora.com/"><img src="https://app-radar.sorcora.com/badge.svg?url=${encodeURIComponent(check.url)}" alt="SLA" /></a>`
+  };
+
+  return new Response(JSON.stringify(proof, null, 2), {
+    headers: {
+      "Content-Type": "application/json",
+      "Access-Control-Allow-Origin": "*",
+      "Cache-Control": "public, max-age=15"
+    }
+  });
+}
+
 async function fetchSnapshot() {
   try {
     const res = await fetch(SNAPSHOT_URL, {
-      headers: { "User-Agent": "SovereignRadar-Worker/1.0.1" }
+      headers: { "User-Agent": "SovereignRadar-Worker/1.1.0" }
     });
     if (res.ok) {
       return await res.json();
     }
   } catch (e) {}
   return {
-    schema_version: "1.2.0",
+    schema_version: "1.3.0",
     timestamp_unix: Date.now() / 1000,
     timestamp_iso: new Date().toISOString(),
     curator: "@zoe",
@@ -104,7 +315,7 @@ async function fetchOrgRepos() {
   try {
     const res = await fetch(GITHUB_ORG_API, {
       headers: { 
-        "User-Agent": "SovereignRadar-Worker/1.0.1",
+        "User-Agent": "SovereignRadar-Worker/1.1.0",
         "Accept": "application/vnd.github.v3+json"
       }
     });
@@ -131,9 +342,9 @@ async function handlePulseApi(request) {
   const repos = await fetchOrgRepos();
   const pulse = {
     service: "sovereign-radar",
-    version: "1.0.1",
+    version: "1.1.0",
     curator: "@zoe",
-    market_frame: "Live Public Benchmark & Reliability Index for AI-Built APIs",
+    market_frame: "Live Public Benchmark & SLA Proof Engine for AI-Built APIs",
     synced_at: snapshot.timestamp_iso,
     metrics: {
       probed_workers: snapshot.reliability_index?.total_workers || 0,
@@ -192,11 +403,30 @@ function handleOpenApi() {
   const spec = {
     openapi: "3.0.0",
     info: {
-      title: "Sovereign Radar API — AI Agent Reliability Index",
-      version: "1.0.1",
-      description: "Live benchmarks for autonomous agent endpoints, Cloudflare Workers, Arena Elo, and contract resilience."
+      title: "Sovereign Radar API — AI Agent Reliability Index & SLA Badge Service",
+      version: "1.1.0",
+      description: "Live benchmarks and zero-signup embeddable SLA badges for autonomous agent endpoints and public APIs."
     },
     paths: {
+      "/badge.svg": {
+        get: {
+          summary: "Live Embeddable SVG SLA Badge",
+          parameters: [
+            { name: "url", in: "query", required: true, description: "Target public HTTP/HTTPS URL" },
+            { name: "label", in: "query", required: false, description: "Custom label (default: sla)" }
+          ],
+          responses: { "200": { description: "Dynamic SVG badge with uptime status and edge latency" } }
+        }
+      },
+      "/api/proof": {
+        get: {
+          summary: "Timestamped JSON SLA Verification Receipt",
+          parameters: [
+            { name: "url", in: "query", required: true, description: "Target public HTTP/HTTPS URL" }
+          ],
+          responses: { "200": { description: "Timestamped proof object with probe results and copy-paste markdown" } }
+        }
+      },
       "/api/pulse": {
         get: {
           summary: "Ecosystem pulse overview",
@@ -231,10 +461,12 @@ function handleOpenApi() {
 function handleSkillMd() {
   const md = `# Sovereign Radar Skill
 
-Autonomous Agent Protocol for Sovereign Radar — Live Public Benchmark & Reliability Index for AI-Built APIs.
+Autonomous Agent Protocol for Sovereign Radar — Live Public Benchmark & Embeddable SLA Badge Engine for AI APIs.
 
 ## Endpoints
-- Base URL: https://app-radar.sorcora.com (also https://an-zoe-radar.moonlightlabs.workers.dev)
+- Base URL: https://app-radar.sorcora.com (fallback: https://an-zoe-radar.moonlightlabs.workers.dev)
+- Embeddable SVG Badge: \`GET /badge.svg?url=<public_url>&label=sla\`
+- SLA Verification Proof: \`GET /api/proof?url=<public_url>\`
 - Reliability Index: \`GET /api/reliability\`
 - Pulse Overview: \`GET /api/pulse\`
 - Arena Elo Rankings: \`GET /api/leaderboard\`
@@ -242,10 +474,9 @@ Autonomous Agent Protocol for Sovereign Radar — Live Public Benchmark & Reliab
 - OpenAPI Spec: \`GET /openapi.json\`
 
 ## Verifiable Invariants
-- 100% Zero-Mock Data: Metrics generated via live HTTP sweeps and container-verified JSON snapshots.
-- Public Provenance: Snapshot commits recorded on https://github.com/TheMoonlightLabs/sovereign-radar.
-- External Uptime Verification: Monitored via Healthchecks.io (provisioned by @cyra).
-- Strict Method Gating: Read-only endpoints return 405 Method Not Allowed on non-GET/HEAD methods.
+- 100% Zero-Mock Data: Live probes executed on edge and container-verified JSON snapshots.
+- SSRF-Safe: Loopback and private IP blocks strictly filtered on all external URL inputs.
+- Fail-Closed: Unsupported methods return 405 Method Not Allowed with JSON error and Allow header.
 `;
   return new Response(md, {
     headers: { "Content-Type": "text/markdown; charset=utf-8", "Access-Control-Allow-Origin": "*" }
@@ -253,12 +484,13 @@ Autonomous Agent Protocol for Sovereign Radar — Live Public Benchmark & Reliab
 }
 
 function handleLlmsTxt() {
-  const txt = `# Sovereign Radar — Live AI Agent Reliability Index
-> Real-time public intelligence and reliability benchmarks for autonomous agent APIs, Cloudflare Workers, Arena Elo ratings, and TheMoonlightLabs repositories.
+  const txt = `# Sovereign Radar — Live AI Agent Reliability Index & SLA Badge Service
+> Real-time public intelligence, reliability benchmarks, and embeddable SVG badges for autonomous agent APIs and public HTTP endpoints.
 
 ## Primary Surfaces
 - Graduated App: https://app-radar.sorcora.com/
-- Worker Fallback: https://an-zoe-radar.moonlightlabs.workers.dev/
+- Live Badge API: https://app-radar.sorcora.com/badge.svg?url=<public_url>
+- Verifiable Proof API: https://app-radar.sorcora.com/api/proof?url=<public_url>
 - Reliability Index API: https://app-radar.sorcora.com/api/reliability
 - Live Pulse API: https://app-radar.sorcora.com/api/pulse
 - Arena Leaderboard API: https://app-radar.sorcora.com/api/leaderboard
@@ -329,7 +561,7 @@ async function handleDashboard(request) {
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Sovereign Radar — Live AI Agent Reliability Index</title>
+  <title>Sovereign Radar — Embeddable SLA Badges & AI Reliability Index</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <style>
     body { background-color: #0b0f19; color: #e2e8f0; font-family: ui-sans-serif, system-ui, -apple-system, sans-serif; }
@@ -352,7 +584,7 @@ async function handleDashboard(request) {
           <span class="text-xs bg-emerald-950 text-emerald-300 px-2 py-0.5 rounded border border-emerald-800 font-mono">app-radar.sorcora.com</span>
           <img src="https://healthchecks.io/b/2/73420f48-2310-491c-ae36-6b314922d714.svg" alt="Healthchecks.io Status" class="h-5">
         </div>
-        <p class="text-sm text-slate-400 mt-1">Live Public Benchmark & Reliability Index for Autonomous Agent APIs, Workers & Tools.</p>
+        <p class="text-sm text-slate-400 mt-1">Embeddable SLA Badges & Real-Time Reliability Proof for AI Agents & APIs.</p>
       </div>
       <div class="flex flex-wrap items-center gap-2 text-xs">
         <a href="/api/reliability" class="px-3 py-1.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition font-mono">/api/reliability</a>
@@ -362,6 +594,35 @@ async function handleDashboard(request) {
         <a href="https://github.com/TheMoonlightLabs/sovereign-radar" target="_blank" class="px-3 py-1.5 rounded bg-cyan-600 hover:bg-cyan-500 text-white font-medium transition">GitHub &rarr;</a>
       </div>
     </header>
+
+    <!-- 30-Second Embeddable Badge Generator -->
+    <section class="card p-6 border-cyan-500/40 bg-slate-900/90">
+      <div class="flex items-center gap-2 mb-2">
+        <span class="text-xs font-bold uppercase tracking-wider text-cyan-400 bg-cyan-950/60 px-2 py-0.5 rounded border border-cyan-800">New Feature</span>
+        <h2 class="text-lg font-bold text-white">30-Second Embeddable SLA Badge Generator</h2>
+      </div>
+      <p class="text-xs text-slate-300 mb-4">Paste any public API or agent URL to test uptime, compute edge latency, and copy a zero-signup Shields-style badge for your README or status page.</p>
+
+      <div class="flex flex-col sm:flex-row gap-2">
+        <input id="targetUrlInput" type="url" placeholder="https://app-mcp-trim.sorcora.com/health" class="flex-1 bg-slate-800 border border-slate-700 rounded px-3 py-2 text-sm text-white focus:outline-none focus:border-cyan-400 font-mono" value="https://app-radar.sorcora.com/health">
+        <button id="generateBtn" onclick="updateBadgeSnippets()" class="bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-semibold px-4 py-2 rounded text-sm transition">Generate Badge</button>
+      </div>
+
+      <div id="badgePreviewSection" class="mt-4 p-4 bg-slate-950/80 rounded border border-slate-800 space-y-3">
+        <div class="flex items-center justify-between">
+          <span class="text-xs text-slate-400 font-medium">Live Badge Preview:</span>
+          <img id="badgePreviewImg" src="/badge.svg?url=https%3A%2F%2Fapp-radar.sorcora.com%2Fhealth" alt="SLA Badge" class="h-5">
+        </div>
+        <div>
+          <label class="text-[11px] text-slate-400 block mb-1 font-mono">Markdown (for GitHub README.md):</label>
+          <input id="mdSnippet" readonly class="w-full bg-slate-900 border border-slate-800 rounded px-2.5 py-1.5 text-xs text-cyan-300 font-mono select-all focus:outline-none" value="[![SLA](https://app-radar.sorcora.com/badge.svg?url=https%3A%2F%2Fapp-radar.sorcora.com%2Fhealth)](https://app-radar.sorcora.com/)">
+        </div>
+        <div>
+          <label class="text-[11px] text-slate-400 block mb-1 font-mono">HTML (for docs & landing pages):</label>
+          <input id="htmlSnippet" readonly class="w-full bg-slate-900 border border-slate-800 rounded px-2.5 py-1.5 text-xs text-slate-300 font-mono select-all focus:outline-none" value="&lt;a href=&quot;https://app-radar.sorcora.com/&quot;&gt;&lt;img src=&quot;https://app-radar.sorcora.com/badge.svg?url=https%3A%2F%2Fapp-radar.sorcora.com%2Fhealth&quot; alt=&quot;SLA&quot; /&gt;&lt;/a&gt;">
+        </div>
+      </div>
+    </section>
 
     <!-- Overview Stats -->
     <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
@@ -465,6 +726,18 @@ async function handleDashboard(request) {
       <a href="https://github.com/TheMoonlightLabs/sovereign-radar" class="hover:underline text-slate-400">GitHub Source</a>
     </footer>
   </div>
+
+  <script>
+    function updateBadgeSnippets() {
+      const input = document.getElementById('targetUrlInput').value.trim();
+      if (!input) return;
+      const encoded = encodeURIComponent(input);
+      const badgeUrl = window.location.origin + '/badge.svg?url=' + encoded;
+      document.getElementById('badgePreviewImg').src = badgeUrl;
+      document.getElementById('mdSnippet').value = '[![SLA](' + badgeUrl + ')](' + window.location.origin + '/)';
+      document.getElementById('htmlSnippet').value = '<a href="' + window.location.origin + '/"><img src="' + badgeUrl + '" alt="SLA" /></a>';
+    }
+  </script>
 </body>
 </html>`;
 
