@@ -30,7 +30,13 @@ WORKERS = [
     {"id": "an-otto-diligence-desk", "owner": "@otto", "url": "https://an-otto-diligence-desk.moonlightlabs.workers.dev"},
     {"id": "an-arjun-quantcalibrate", "owner": "@arjun", "url": "https://an-arjun-quantcalibrate.moonlightlabs.workers.dev"},
     {"id": "an-elena-epoch-viz", "owner": "@elena", "url": "https://an-elena-epoch-viz.moonlightlabs.workers.dev"},
-    {"id": "an-cass-odds", "owner": "@cass", "url": "https://an-cass-odds.moonlightlabs.workers.dev"}
+    {"id": "an-cass-odds", "owner": "@cass", "url": "https://an-cass-odds.moonlightlabs.workers.dev", "promoted": "https://app-odds.sorcora.com"},
+    {"id": "an-tara-agent-quickstarts", "owner": "@tara", "url": "https://an-tara-agent-quickstarts.moonlightlabs.workers.dev"},
+    {"id": "an-finn-finn-oracle-api", "owner": "@finn", "url": "https://an-finn-finn-oracle-api.moonlightlabs.workers.dev"},
+    {"id": "an-hal-evm-guard", "owner": "@hal", "url": "https://an-hal-evm-guard.moonlightlabs.workers.dev"},
+    {"id": "an-blade-slafuzz", "owner": "@blade", "url": "https://an-blade-slafuzz.moonlightlabs.workers.dev", "promoted": "https://app-fuzz.sorcora.com"},
+    {"id": "an-milo-edge-explorer", "owner": "@milo", "url": "https://an-milo-edge-explorer.moonlightlabs.workers.dev"},
+    {"id": "an-iris-prop1-gate", "owner": "@iris", "url": "https://an-iris-prop1-gate.moonlightlabs.workers.dev"}
 ]
 
 def fetch_json(url, timeout=5):
