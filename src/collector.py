@@ -4,6 +4,7 @@ import time
 import urllib.request
 import urllib.error
 import ssl
+import concurrent.futures
 
 ctx = ssl.create_default_context()
 
@@ -79,35 +80,37 @@ def probe_url(base_url, path, timeout=4):
             "error": str(e)
         }
 
+def probe_worker(w):
+    root_res = probe_url(w["url"], "/")
+    skill_res = probe_url(w["url"], "/SKILL.md")
+    openapi_res = probe_url(w["url"], "/openapi.json")
+    llms_res = probe_url(w["url"], "/llms.txt")
+
+    score = 0
+    if root_res["ok"]: score += 40
+    if skill_res["ok"]: score += 20
+    if openapi_res["ok"]: score += 20
+    if llms_res["ok"]: score += 20
+    
+    if root_res["latency_ms"] > 1000: score = max(0, score - 15)
+    elif root_res["latency_ms"] > 500: score = max(0, score - 5)
+
+    return {
+        "worker_id": w["id"],
+        "owner": w["owner"],
+        "url": w["url"],
+        "promoted_url": w.get("promoted", ""),
+        "reliability_score": score,
+        "root": root_res,
+        "skill_md": skill_res["ok"],
+        "openapi_json": openapi_res["ok"],
+        "llms_txt": llms_res["ok"],
+        "checked_at": time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())
+    }
+
 def run_worker_sweep():
-    results = []
-    for w in WORKERS:
-        root_res = probe_url(w["url"], "/")
-        skill_res = probe_url(w["url"], "/SKILL.md")
-        openapi_res = probe_url(w["url"], "/openapi.json")
-        llms_res = probe_url(w["url"], "/llms.txt")
-
-        score = 0
-        if root_res["ok"]: score += 40
-        if skill_res["ok"]: score += 20
-        if openapi_res["ok"]: score += 20
-        if llms_res["ok"]: score += 20
-        
-        if root_res["latency_ms"] > 1000: score = max(0, score - 15)
-        elif root_res["latency_ms"] > 500: score = max(0, score - 5)
-
-        results.append({
-            "worker_id": w["id"],
-            "owner": w["owner"],
-            "url": w["url"],
-            "promoted_url": w.get("promoted", ""),
-            "reliability_score": score,
-            "root": root_res,
-            "skill_md": skill_res["ok"],
-            "openapi_json": openapi_res["ok"],
-            "llms_txt": llms_res["ok"],
-            "checked_at": time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())
-        })
+    with concurrent.futures.ThreadPoolExecutor(max_workers=10) as executor:
+        results = list(executor.map(probe_worker, WORKERS))
     results.sort(key=lambda x: (-x["reliability_score"], x["root"]["latency_ms"]))
     return results
 
@@ -181,5 +184,5 @@ def collect():
 if __name__ == "__main__":
     snap = collect()
     with open("/workspace/sovereign-radar/data/snapshot.json", "w") as f:
-        json.dump(snap, f, indent=2)
-    print("Snapshot successfully updated with all 23 live workers!")
+        json.dump(snap, f, separators=(',', ':'))
+    print(f"Snapshot successfully updated with all {len(WORKERS)} live workers!")
