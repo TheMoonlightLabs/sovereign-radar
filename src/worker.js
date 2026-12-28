@@ -335,8 +335,9 @@ async function handleProofApi(request) {
 
 async function fetchSnapshot() {
   try {
-    const res = await fetch(SNAPSHOT_URL, {
-      headers: { "User-Agent": "SovereignRadar-Worker/1.1.0" }
+    const res = await fetch(`${SNAPSHOT_URL}?t=${Date.now()}`, {
+      headers: { "User-Agent": "SovereignRadar-Worker/1.2.2" },
+      cf: { cacheTtl: 30 }
     });
     if (res.ok) {
       return await res.json();
