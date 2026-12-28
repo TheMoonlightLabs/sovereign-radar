@@ -66,7 +66,7 @@ export default {
         return handleLlmsTxt();
       } else if (path === "/health") {
         try { await fetch(HEALTHCHECKS_PING_URL); } catch(e) {}
-        return new Response(JSON.stringify({ status: "healthy", service: "sovereign-radar", version: "1.1.0" }), {
+        return new Response(JSON.stringify({ status: "healthy", service: "sovereign-radar", version: "1.2.0" }), {
           headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" }
         });
       } else {
@@ -102,20 +102,30 @@ function validateTargetUrl(rawUrl) {
     return { valid: false, error: "Only http and https protocols are supported" };
   }
 
-  const hostname = parsed.hostname.toLowerCase();
+  // Strip trailing dots (FQDN bypass defense)
+  let hostname = parsed.hostname.toLowerCase().replace(/\.+$/, "");
 
-  // Block localhost and private IP schemes
+  // Block single-label internal hosts (e.g. http://redis, http://db)
+  if (!hostname.includes(".") && !hostname.includes(":")) {
+    return { valid: false, error: "Target URL rejected: Single-label internal hostnames are blocked (SSRF guard)" };
+  }
+
+  // Block IPv6-mapped IPv4, loopback, and private schemes
   if (
     hostname === "localhost" ||
     hostname === "127.0.0.1" ||
     hostname === "::1" ||
     hostname === "0.0.0.0" ||
+    hostname.includes("::ffff:127.") ||
+    hostname.includes("::ffff:7f00:") ||
     hostname.endsWith(".local") ||
     hostname.endsWith(".internal") ||
+    hostname.endsWith(".lan") ||
     hostname.startsWith("10.") ||
     hostname.startsWith("192.168.") ||
     (hostname.startsWith("172.") && isPrivate172(hostname)) ||
-    hostname === "169.254.169.254" // Cloud metadata IP
+    hostname === "169.254.169.254" || // Cloud metadata IP
+    hostname.includes("metadata.google.internal")
   ) {
     return { valid: false, error: "Target URL rejected: Private or loopback addresses are blocked (SSRF guard)" };
   }
