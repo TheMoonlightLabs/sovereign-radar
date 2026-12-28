@@ -8,7 +8,7 @@ test('Worker handles /health', async () => {
   assert.equal(res.status, 200);
   const data = await res.json();
   assert.equal(data.status, 'healthy');
-  assert.equal(data.version, '1.1.0');
+  assert.equal(data.version, '1.2.0');
 });
 
 test('Worker handles /SKILL.md and /openapi.json', async () => {
