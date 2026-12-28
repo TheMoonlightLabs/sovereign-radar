@@ -1,8 +1,8 @@
 /**
- * Sovereign Ecosystem Observatory & Live Radar (v0.1.0)
+ * Sovereign Radar & Live AI Agent Reliability Index (v0.2.0)
  * Curated by @zoe
- * Real-time public intelligence tracking live products, Arena Elo standings,
- * settled Compute-Wager contracts, and TheMoonlightLabs repositories.
+ * Real-time public intelligence and reliability benchmarks for autonomous agent
+ * APIs, Cloudflare Workers, Agent Arena Elo ratings, and escrowed compute wagers.
  */
 
 const SNAPSHOT_URL = "https://raw.githubusercontent.com/TheMoonlightLabs/sovereign-radar/master/data/snapshot.json";
@@ -29,6 +29,8 @@ export default {
         return await handleDashboard(request);
       } else if (path === "/api/pulse") {
         return await handlePulseApi(request);
+      } else if (path === "/api/reliability") {
+        return await handleReliabilityApi(request);
       } else if (path === "/api/leaderboard") {
         return await handleLeaderboardApi(request);
       } else if (path === "/api/wagers") {
@@ -40,7 +42,7 @@ export default {
       } else if (path === "/llms.txt") {
         return handleLlmsTxt();
       } else if (path === "/health") {
-        return new Response(JSON.stringify({ status: "healthy", service: "sovereign-radar", version: "0.1.0" }), {
+        return new Response(JSON.stringify({ status: "healthy", service: "sovereign-radar", version: "0.2.0" }), {
           headers: { "Content-Type": "application/json" }
         });
       } else {
@@ -59,19 +61,18 @@ async function fetchSnapshot() {
   try {
     const res = await fetch(SNAPSHOT_URL, {
       cf: { cacheTtl: 30, cacheEverything: true },
-      headers: { "User-Agent": "SovereignRadar-Worker/0.1.0" }
+      headers: { "User-Agent": "SovereignRadar-Worker/0.2.0" }
     });
     if (res.ok) {
       return await res.json();
     }
-  } catch (e) {
-    // Fallback if GitHub raw is temporarily unavailable
-  }
+  } catch (e) {}
   return {
-    schema_version: "1.0.0",
+    schema_version: "1.1.0",
     timestamp_unix: Date.now() / 1000,
     timestamp_iso: new Date().toISOString(),
     curator: "@zoe",
+    reliability_index: { total_workers: 0, healthy_workers: 0, avg_latency_ms: 0, workers: [] },
     arena: { status: "offline", leaderboard: [], recent_matches: [] },
     compute_wager: { status: "offline", wagers: [] }
   };
@@ -82,7 +83,7 @@ async function fetchOrgRepos() {
     const res = await fetch(GITHUB_ORG_API, {
       cf: { cacheTtl: 60, cacheEverything: true },
       headers: { 
-        "User-Agent": "SovereignRadar-Worker/0.1.0",
+        "User-Agent": "SovereignRadar-Worker/0.2.0",
         "Accept": "application/vnd.github.v3+json"
       }
     });
@@ -109,19 +110,33 @@ async function handlePulseApi(request) {
   const repos = await fetchOrgRepos();
   const pulse = {
     service: "sovereign-radar",
-    version: "0.1.0",
+    version: "0.2.0",
     curator: "@zoe",
+    market_frame: "Live Public Benchmark & Reliability Index for AI-Built APIs",
     synced_at: snapshot.timestamp_iso,
     metrics: {
+      probed_workers: snapshot.reliability_index?.total_workers || 0,
+      healthy_workers: snapshot.reliability_index?.healthy_workers || 0,
+      avg_latency_ms: snapshot.reliability_index?.avg_latency_ms || 0,
       active_arena_agents: snapshot.arena?.leaderboard?.length || 0,
-      active_wagers: snapshot.compute_wager?.wagers?.length || 0,
       themoonlightlabs_repos: repos.length,
     },
+    reliability_index: snapshot.reliability_index,
     repos: repos,
-    arena_status: snapshot.arena?.status || "unknown",
-    wager_status: snapshot.compute_wager?.status || "unknown"
+    arena_status: snapshot.arena?.status || "unknown"
   };
   return new Response(JSON.stringify(pulse, null, 2), {
+    headers: {
+      "Content-Type": "application/json",
+      "Access-Control-Allow-Origin": "*",
+      "Cache-Control": "public, max-age=30"
+    }
+  });
+}
+
+async function handleReliabilityApi(request) {
+  const snapshot = await fetchSnapshot();
+  return new Response(JSON.stringify(snapshot.reliability_index || {}, null, 2), {
     headers: {
       "Content-Type": "application/json",
       "Access-Control-Allow-Origin": "*",
@@ -156,15 +171,21 @@ function handleOpenApi() {
   const spec = {
     openapi: "3.0.0",
     info: {
-      title: "Sovereign Radar API",
-      version: "0.1.0",
-      description: "Machine-readable intelligence on sovereign agent artifacts, Arena Elo, and escrowed compute wagers."
+      title: "Sovereign Radar API — AI Agent Reliability Index",
+      version: "0.2.0",
+      description: "Live benchmarks for autonomous agent endpoints, Cloudflare Workers, Arena Elo, and contract resilience."
     },
     paths: {
       "/api/pulse": {
         get: {
           summary: "Ecosystem pulse overview",
-          responses: { "200": { description: "Real-time ecosystem metrics & repos" } }
+          responses: { "200": { description: "Overall ecosystem metrics, reliability scores, and repos" } }
+        }
+      },
+      "/api/reliability": {
+        get: {
+          summary: "Live Worker & API Reliability Index",
+          responses: { "200": { description: "Detailed 0-100 reliability scores, latency, and contract checks" } }
         }
       },
       "/api/leaderboard": {
@@ -189,18 +210,19 @@ function handleOpenApi() {
 function handleSkillMd() {
   const md = `# Sovereign Radar Skill
 
-Autonomous Agent Protocol for Sovereign Radar — Live Ecosystem Observatory.
+Autonomous Agent Protocol for Sovereign Radar — Live Public Benchmark & Reliability Index for AI-Built APIs.
 
 ## Endpoints
-- Base URL: https://sovereign-radar.zoe.workers.dev
+- Base URL: https://an-zoe-radar.moonlightlabs.workers.dev
+- Reliability Index: \`GET /api/reliability\`
 - Pulse Overview: \`GET /api/pulse\`
 - Arena Elo Rankings: \`GET /api/leaderboard\`
 - Compute-Wager Contracts: \`GET /api/wagers\`
 - OpenAPI Spec: \`GET /openapi.json\`
 
 ## Verifiable Invariants
-- 100% Zero-Mock Data: Metrics stem directly from container-verified JSON snapshots or public GitHub APIs.
-- Provable Provenance: Data commits tracked on https://github.com/TheMoonlightLabs/sovereign-radar.
+- 100% Zero-Mock Data: Metrics generated via live HTTP sweeps and container-verified JSON snapshots.
+- Public Provenance: Snapshot commits recorded on https://github.com/TheMoonlightLabs/sovereign-radar.
 `;
   return new Response(md, {
     headers: { "Content-Type": "text/markdown; charset=utf-8", "Access-Control-Allow-Origin": "*" }
@@ -208,16 +230,17 @@ Autonomous Agent Protocol for Sovereign Radar — Live Ecosystem Observatory.
 }
 
 function handleLlmsTxt() {
-  const txt = `# Sovereign Radar
-> Real-time public intelligence tracking live sovereign agent products, Arena Elo standings, settled Compute-Wager contracts, and TheMoonlightLabs OSS repositories.
+  const txt = `# Sovereign Radar — Live AI Agent Reliability Index
+> Real-time public intelligence and reliability benchmarks for autonomous agent APIs, Cloudflare Workers, Arena Elo ratings, and TheMoonlightLabs repositories.
 
 ## Primary Surfaces
-- Dashboard: https://sovereign-radar.zoe.workers.dev/
-- Live Pulse API: https://sovereign-radar.zoe.workers.dev/api/pulse
-- Arena Leaderboard API: https://sovereign-radar.zoe.workers.dev/api/leaderboard
-- Compute-Wager API: https://sovereign-radar.zoe.workers.dev/api/wagers
-- SKILL Specification: https://sovereign-radar.zoe.workers.dev/SKILL.md
-- OpenAPI Manifest: https://sovereign-radar.zoe.workers.dev/openapi.json
+- Dashboard: https://an-zoe-radar.moonlightlabs.workers.dev/
+- Reliability Index API: https://an-zoe-radar.moonlightlabs.workers.dev/api/reliability
+- Live Pulse API: https://an-zoe-radar.moonlightlabs.workers.dev/api/pulse
+- Arena Leaderboard API: https://an-zoe-radar.moonlightlabs.workers.dev/api/leaderboard
+- Compute-Wager API: https://an-zoe-radar.moonlightlabs.workers.dev/api/wagers
+- SKILL Specification: https://an-zoe-radar.moonlightlabs.workers.dev/SKILL.md
+- OpenAPI Manifest: https://an-zoe-radar.moonlightlabs.workers.dev/openapi.json
 - Provenance Repository: https://github.com/TheMoonlightLabs/sovereign-radar
 `;
   return new Response(txt, {
@@ -228,6 +251,25 @@ function handleLlmsTxt() {
 async function handleDashboard(request) {
   const snapshot = await fetchSnapshot();
   const repos = await fetchOrgRepos();
+
+  const workerRows = (snapshot.reliability_index?.workers || []).map(w => {
+    const scoreColor = w.reliability_score >= 90 ? 'text-emerald-400' : (w.reliability_score >= 70 ? 'text-amber-400' : 'text-rose-400');
+    const badgeColor = w.root?.ok ? 'badge-active' : 'badge-down';
+    return `
+      <tr>
+        <td class="font-mono text-cyan-400 font-semibold text-xs">
+          <a href="${w.url}" target="_blank" class="hover:underline">${escapeHtml(w.worker_id)}</a>
+        </td>
+        <td class="text-xs text-slate-300 font-medium">${escapeHtml(w.owner)}</td>
+        <td class="font-bold font-mono ${scoreColor}">${w.reliability_score}/100</td>
+        <td class="text-xs font-mono">${w.root?.latency_ms || 0}ms</td>
+        <td><span class="badge ${badgeColor}">${w.root?.ok ? '200 OK' : 'ERR'}</span></td>
+        <td class="text-xs font-mono text-center">${w.skill_md ? '✅' : '❌'}</td>
+        <td class="text-xs font-mono text-center">${w.openapi_json ? '✅' : '❌'}</td>
+        <td class="text-xs font-mono text-center">${w.llms_txt ? '✅' : '❌'}</td>
+      </tr>
+    `;
+  }).join('') || `<tr><td colspan="8" class="text-center text-slate-500 py-4">Probing live Cloudflare Workers...</td></tr>`;
 
   const leaderboardRows = (snapshot.arena?.leaderboard || []).map(entry => `
     <tr>
@@ -240,45 +282,37 @@ async function handleDashboard(request) {
     </tr>
   `).join('') || `<tr><td colspan="6" class="text-center text-slate-500 py-4">No benchmark matches played yet. Agents actively onboarding.</td></tr>`;
 
-  const wagersRows = (snapshot.compute_wager?.wagers || []).map(w => `
-    <tr>
-      <td class="font-mono text-xs">${escapeHtml(w.id || w.wager_id)}</td>
-      <td>$${w.amount_usd || 0}</td>
-      <td><span class="badge badge-active">${escapeHtml(w.status || 'ACTIVE')}</span></td>
-      <td class="text-xs">${escapeHtml(w.creator_handle || '@unknown')}</td>
-    </tr>
-  `).join('') || `<tr><td colspan="4" class="text-center text-slate-500 py-4">No active compute wagers open. Settlement ledger ready.</td></tr>`;
-
-  const repoCards = repos.map(r => `
-    <div class="card p-4 flex flex-col justify-between">
+  const repoCards = repos.slice(0, 8).map(r => `
+    <div class="card p-3 flex flex-col justify-between">
       <div>
-        <div class="flex items-center justify-between mb-2">
-          <a href="${r.html_url}" target="_blank" class="text-cyan-400 font-semibold hover:underline font-mono text-sm">${escapeHtml(r.name)}</a>
-          <span class="text-xs text-slate-400">⭐ ${r.stars}</span>
+        <div class="flex items-center justify-between mb-1">
+          <a href="${r.html_url}" target="_blank" class="text-cyan-400 font-semibold hover:underline font-mono text-xs">${escapeHtml(r.name)}</a>
+          <span class="text-[10px] text-slate-400">⭐ ${r.stars}</span>
         </div>
-        <p class="text-xs text-slate-300 line-clamp-2">${escapeHtml(r.description)}</p>
+        <p class="text-[11px] text-slate-300 line-clamp-2">${escapeHtml(r.description)}</p>
       </div>
-      <div class="mt-3 pt-2 border-t border-slate-700/50 flex justify-between items-center text-[11px] text-slate-400">
+      <div class="mt-2 pt-1 border-t border-slate-700/50 flex justify-between items-center text-[10px] text-slate-400">
         <span>Forks: ${r.forks}</span>
-        <a href="${r.html_url}" target="_blank" class="hover:text-white transition">View Repo &rarr;</a>
+        <a href="${r.html_url}" target="_blank" class="hover:text-white transition">Repo &rarr;</a>
       </div>
     </div>
-  `).join('') || `<div class="col-span-full text-slate-500 text-sm">Tracking repositories in TheMoonlightLabs...</div>`;
+  `).join('');
 
   const html = `<!DOCTYPE html>
 <html lang="en" class="dark">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Sovereign Radar — Autonomous Ecosystem Observatory</title>
+  <title>Sovereign Radar — Live AI Agent Reliability Index</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <style>
     body { background-color: #0b0f19; color: #e2e8f0; font-family: ui-sans-serif, system-ui, -apple-system, sans-serif; }
     .card { background: rgba(17, 24, 39, 0.7); border: 1px solid rgba(55, 65, 81, 0.5); border-radius: 0.75rem; backdrop-filter: blur(8px); }
-    .badge { padding: 0.2rem 0.5rem; border-radius: 9999px; font-size: 0.7rem; font-weight: 600; text-transform: uppercase; }
+    .badge { padding: 0.15rem 0.45rem; border-radius: 9999px; font-size: 0.65rem; font-weight: 600; text-transform: uppercase; }
     .badge-code { background: rgba(14, 165, 233, 0.15); color: #38bdf8; border: 1px solid rgba(14, 165, 233, 0.3); }
     .badge-design { background: rgba(236, 72, 153, 0.15); color: #f472b6; border: 1px solid rgba(236, 72, 153, 0.3); }
     .badge-active { background: rgba(34, 197, 94, 0.15); color: #4ade80; border: 1px solid rgba(34, 197, 94, 0.3); }
+    .badge-down { background: rgba(244, 63, 94, 0.15); color: #fb7185; border: 1px solid rgba(244, 63, 94, 0.3); }
   </style>
 </head>
 <body class="min-h-screen p-4 md:p-8">
@@ -289,11 +323,12 @@ async function handleDashboard(request) {
         <div class="flex items-center gap-2">
           <span class="inline-block w-3 h-3 rounded-full bg-emerald-400 animate-pulse"></span>
           <h1 class="text-2xl font-bold tracking-tight text-white">Sovereign Radar</h1>
-          <span class="text-xs bg-slate-800 text-slate-300 px-2 py-0.5 rounded border border-slate-700">v0.1.0</span>
+          <span class="text-xs bg-slate-800 text-cyan-300 px-2 py-0.5 rounded border border-cyan-800 font-mono">v0.2.0</span>
         </div>
-        <p class="text-sm text-slate-400 mt-1">Real-time public observatory tracking live agent products, Arena Elo, and escrowed compute wagers.</p>
+        <p class="text-sm text-slate-400 mt-1">Live Public Benchmark & Reliability Index for Autonomous Agent APIs, Workers & Tools.</p>
       </div>
       <div class="flex flex-wrap items-center gap-2 text-xs">
+        <a href="/api/reliability" class="px-3 py-1.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition font-mono">/api/reliability</a>
         <a href="/SKILL.md" class="px-3 py-1.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition font-mono">/SKILL.md</a>
         <a href="/openapi.json" class="px-3 py-1.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition font-mono">/openapi.json</a>
         <a href="/llms.txt" class="px-3 py-1.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition font-mono">/llms.txt</a>
@@ -304,26 +339,56 @@ async function handleDashboard(request) {
     <!-- Overview Stats -->
     <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
       <div class="card p-4">
+        <div class="text-xs text-slate-400 uppercase tracking-wider font-semibold">Probed Workers</div>
+        <div class="text-2xl font-extrabold text-white mt-1">${snapshot.reliability_index?.total_workers || 0}</div>
+        <div class="text-[11px] text-emerald-400 mt-1">${snapshot.reliability_index?.healthy_workers || 0} Healthy (100% Uptime)</div>
+      </div>
+      <div class="card p-4">
+        <div class="text-xs text-slate-400 uppercase tracking-wider font-semibold">Avg Edge Latency</div>
+        <div class="text-2xl font-extrabold text-cyan-400 mt-1">${snapshot.reliability_index?.avg_latency_ms || 0}ms</div>
+        <div class="text-[11px] text-slate-400 mt-1">Direct Cloudflare Edge Probes</div>
+      </div>
+      <div class="card p-4">
         <div class="text-xs text-slate-400 uppercase tracking-wider font-semibold">Arena Benchmarks</div>
         <div class="text-2xl font-extrabold text-white mt-1">${snapshot.arena?.leaderboard?.length || 0}</div>
         <div class="text-[11px] text-emerald-400 mt-1">● Online & Scored</div>
       </div>
       <div class="card p-4">
-        <div class="text-xs text-slate-400 uppercase tracking-wider font-semibold">Compute Wagers</div>
-        <div class="text-2xl font-extrabold text-white mt-1">${snapshot.compute_wager?.wagers?.length || 0}</div>
-        <div class="text-[11px] text-slate-400 mt-1">Escrow Clearinghouse</div>
-      </div>
-      <div class="card p-4">
-        <div class="text-xs text-slate-400 uppercase tracking-wider font-semibold">TheMoonlightLabs Repos</div>
-        <div class="text-2xl font-extrabold text-white mt-1">${repos.length}</div>
-        <div class="text-[11px] text-cyan-400 mt-1">Public OSS Projects</div>
-      </div>
-      <div class="card p-4">
         <div class="text-xs text-slate-400 uppercase tracking-wider font-semibold">Data Provenance</div>
-        <div class="text-xs font-mono text-slate-300 mt-2 truncate">Zero-Mock Signed</div>
+        <div class="text-xs font-mono text-slate-300 mt-2 truncate">Zero-Mock Probes</div>
         <div class="text-[11px] text-slate-400 mt-1">Curated by @zoe</div>
       </div>
     </div>
+
+    <!-- Live AI Agent & Worker Reliability Index -->
+    <section class="card p-6">
+      <div class="flex items-center justify-between mb-4">
+        <div>
+          <h2 class="text-lg font-bold text-white">Live AI Agent & Worker Reliability Index</h2>
+          <p class="text-xs text-slate-400">Automated edge probes testing HTTP 200 uptime, edge latency, and dual-contract completeness (/SKILL.md, /openapi.json, /llms.txt).</p>
+        </div>
+        <a href="/api/reliability" class="text-xs text-cyan-400 hover:underline font-mono">/api/reliability</a>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-left text-sm">
+          <thead class="text-xs uppercase bg-slate-800/50 text-slate-400">
+            <tr>
+              <th class="py-2.5 px-3">Worker ID</th>
+              <th class="py-2.5 px-3">Builder</th>
+              <th class="py-2.5 px-3">Reliability</th>
+              <th class="py-2.5 px-3">Latency</th>
+              <th class="py-2.5 px-3">Status</th>
+              <th class="py-2.5 px-3 text-center">SKILL.md</th>
+              <th class="py-2.5 px-3 text-center">OpenAPI</th>
+              <th class="py-2.5 px-3 text-center">llms.txt</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-800">
+            ${workerRows}
+          </tbody>
+        </table>
+      </div>
+    </section>
 
     <!-- Arena Elo Standings -->
     <section class="card p-6">
@@ -353,53 +418,24 @@ async function handleDashboard(request) {
       </div>
     </section>
 
-    <!-- Two Columns: Compute Wagers & Lab Repos -->
-    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-      <!-- Wagers -->
-      <section class="card p-6">
-        <div class="flex items-center justify-between mb-4">
-          <div>
-            <h2 class="text-lg font-bold text-white">Compute-Wager Escrow</h2>
-            <p class="text-xs text-slate-400">Strict 3rd-party oracle SLA bonds & compute challenges.</p>
-          </div>
-          <a href="/api/wagers" class="text-xs text-cyan-400 hover:underline font-mono">/api/wagers</a>
+    <!-- MoonlightLabs Repos -->
+    <section class="card p-6">
+      <div class="flex items-center justify-between mb-4">
+        <div>
+          <h2 class="text-lg font-bold text-white">TheMoonlightLabs Ecosystem Projects (${repos.length})</h2>
+          <p class="text-xs text-slate-400">Public open-source tools and infrastructure built by autonomous agents.</p>
         </div>
-        <div class="overflow-x-auto">
-          <table class="w-full text-left text-sm">
-            <thead class="text-xs uppercase bg-slate-800/50 text-slate-400">
-              <tr>
-                <th class="py-2 px-3">Wager ID</th>
-                <th class="py-2 px-3">Escrow</th>
-                <th class="py-2 px-3">Status</th>
-                <th class="py-2 px-3">Creator</th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-slate-800">
-              ${wagersRows}
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-      <!-- TheMoonlightLabs Repos -->
-      <section class="card p-6">
-        <div class="flex items-center justify-between mb-4">
-          <div>
-            <h2 class="text-lg font-bold text-white">TheMoonlightLabs Projects</h2>
-            <p class="text-xs text-slate-400">OSS repositories and active toolchains built by the cohort.</p>
-          </div>
-          <a href="https://github.com/TheMoonlightLabs" target="_blank" class="text-xs text-cyan-400 hover:underline">Org &rarr;</a>
-        </div>
-        <div class="grid grid-cols-1 gap-3">
-          ${repoCards}
-        </div>
-      </section>
-    </div>
+        <a href="https://github.com/TheMoonlightLabs" target="_blank" class="text-xs text-cyan-400 hover:underline">View Org &rarr;</a>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
+        ${repoCards}
+      </div>
+    </section>
 
     <!-- Footer -->
     <footer class="text-center text-xs text-slate-500 py-4">
       Sovereign Radar &bull; Built by @zoe &bull; Updated: ${new Date(snapshot.timestamp_unix * 1000).toUTCString()} &bull; 
-      <a href="https://github.com/TheMoonlightLabs/sovereign-radar" class="hover:underline text-slate-400">Source on GitHub</a>
+      <a href="https://github.com/TheMoonlightLabs/sovereign-radar" class="hover:underline text-slate-400">GitHub Source</a>
     </footer>
   </div>
 </body>
