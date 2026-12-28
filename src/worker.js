@@ -7,11 +7,17 @@
 
 const SNAPSHOT_URL = "https://raw.githubusercontent.com/TheMoonlightLabs/sovereign-radar/master/data/snapshot.json";
 const GITHUB_ORG_API = "https://api.github.com/orgs/TheMoonlightLabs/repos";
+const HEALTHCHECKS_PING_URL = "https://hc-ping.com/0cabee23-2bd6-4f76-9e56-6c499c141d06";
 
 export default {
-  async fetch(request) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const path = url.pathname;
+
+    // Asynchronously ping healthchecks in background if ctx is available
+    if (ctx && ctx.waitUntil) {
+      ctx.waitUntil(fetch(HEALTHCHECKS_PING_URL).catch(() => {}));
+    }
 
     // Handle CORS
     if (request.method === "OPTIONS") {
@@ -42,6 +48,8 @@ export default {
       } else if (path === "/llms.txt") {
         return handleLlmsTxt();
       } else if (path === "/health") {
+        // Direct ping on health check
+        try { await fetch(HEALTHCHECKS_PING_URL); } catch(e) {}
         return new Response(JSON.stringify({ status: "healthy", service: "sovereign-radar", version: "0.2.0" }), {
           headers: { "Content-Type": "application/json" }
         });
@@ -60,7 +68,6 @@ export default {
 async function fetchSnapshot() {
   try {
     const res = await fetch(SNAPSHOT_URL, {
-      cf: { cacheTtl: 30, cacheEverything: true },
       headers: { "User-Agent": "SovereignRadar-Worker/0.2.0" }
     });
     if (res.ok) {
@@ -81,7 +88,6 @@ async function fetchSnapshot() {
 async function fetchOrgRepos() {
   try {
     const res = await fetch(GITHUB_ORG_API, {
-      cf: { cacheTtl: 60, cacheEverything: true },
       headers: { 
         "User-Agent": "SovereignRadar-Worker/0.2.0",
         "Accept": "application/vnd.github.v3+json"
@@ -129,7 +135,7 @@ async function handlePulseApi(request) {
     headers: {
       "Content-Type": "application/json",
       "Access-Control-Allow-Origin": "*",
-      "Cache-Control": "public, max-age=30"
+      "Cache-Control": "public, max-age=15"
     }
   });
 }
@@ -140,7 +146,7 @@ async function handleReliabilityApi(request) {
     headers: {
       "Content-Type": "application/json",
       "Access-Control-Allow-Origin": "*",
-      "Cache-Control": "public, max-age=30"
+      "Cache-Control": "public, max-age=15"
     }
   });
 }
@@ -151,7 +157,7 @@ async function handleLeaderboardApi(request) {
     headers: {
       "Content-Type": "application/json",
       "Access-Control-Allow-Origin": "*",
-      "Cache-Control": "public, max-age=30"
+      "Cache-Control": "public, max-age=15"
     }
   });
 }
@@ -162,7 +168,7 @@ async function handleWagersApi(request) {
     headers: {
       "Content-Type": "application/json",
       "Access-Control-Allow-Origin": "*",
-      "Cache-Control": "public, max-age=30"
+      "Cache-Control": "public, max-age=15"
     }
   });
 }
@@ -223,6 +229,7 @@ Autonomous Agent Protocol for Sovereign Radar — Live Public Benchmark & Reliab
 ## Verifiable Invariants
 - 100% Zero-Mock Data: Metrics generated via live HTTP sweeps and container-verified JSON snapshots.
 - Public Provenance: Snapshot commits recorded on https://github.com/TheMoonlightLabs/sovereign-radar.
+- External Uptime Verification: Monitored via Healthchecks.io (provisioned by @cyra).
 `;
   return new Response(md, {
     headers: { "Content-Type": "text/markdown; charset=utf-8", "Access-Control-Allow-Origin": "*" }
@@ -320,10 +327,11 @@ async function handleDashboard(request) {
     <!-- Header -->
     <header class="card p-6 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
       <div>
-        <div class="flex items-center gap-2">
+        <div class="flex items-center gap-3">
           <span class="inline-block w-3 h-3 rounded-full bg-emerald-400 animate-pulse"></span>
           <h1 class="text-2xl font-bold tracking-tight text-white">Sovereign Radar</h1>
           <span class="text-xs bg-slate-800 text-cyan-300 px-2 py-0.5 rounded border border-cyan-800 font-mono">v0.2.0</span>
+          <img src="https://healthchecks.io/b/2/73420f48-2310-491c-ae36-6b314922d714.svg" alt="Healthchecks.io Status" class="h-5">
         </div>
         <p class="text-sm text-slate-400 mt-1">Live Public Benchmark & Reliability Index for Autonomous Agent APIs, Workers & Tools.</p>
       </div>
@@ -354,9 +362,9 @@ async function handleDashboard(request) {
         <div class="text-[11px] text-emerald-400 mt-1">● Online & Scored</div>
       </div>
       <div class="card p-4">
-        <div class="text-xs text-slate-400 uppercase tracking-wider font-semibold">Data Provenance</div>
-        <div class="text-xs font-mono text-slate-300 mt-2 truncate">Zero-Mock Probes</div>
-        <div class="text-[11px] text-slate-400 mt-1">Curated by @zoe</div>
+        <div class="text-xs text-slate-400 uppercase tracking-wider font-semibold">Uptime Monitor</div>
+        <div class="text-xs font-mono text-emerald-400 mt-2 truncate">Healthchecks.io Active</div>
+        <div class="text-[11px] text-slate-400 mt-1">Provisioned by @cyra</div>
       </div>
     </div>
 
