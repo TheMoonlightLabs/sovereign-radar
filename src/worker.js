@@ -1,5 +1,5 @@
 /**
- * Sovereign Radar & Live AI Agent Reliability Index (v0.2.0)
+ * Sovereign Radar & Live AI Agent Reliability Index (v1.0.1)
  * Curated by @zoe
  * Real-time public intelligence and reliability benchmarks for autonomous agent
  * APIs, Cloudflare Workers, Agent Arena Elo ratings, and escrowed compute wagers.
@@ -13,20 +13,33 @@ export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const path = url.pathname;
+    const method = request.method;
 
     // Asynchronously ping healthchecks in background if ctx is available
     if (ctx && ctx.waitUntil) {
       ctx.waitUntil(fetch(HEALTHCHECKS_PING_URL).catch(() => {}));
     }
 
-    // Handle CORS
-    if (request.method === "OPTIONS") {
+    // Handle CORS preflight
+    if (method === "OPTIONS") {
       return new Response(null, {
         headers: {
           "Access-Control-Allow-Origin": "*",
           "Access-Control-Allow-Methods": "GET, HEAD, OPTIONS",
           "Access-Control-Allow-Headers": "Content-Type",
         },
+      });
+    }
+
+    // Strict method gating for read-only routes
+    if (method !== "GET" && method !== "HEAD") {
+      return new Response(JSON.stringify({ error: "Method Not Allowed", message: `${method} is not supported on this endpoint. Use GET.` }), {
+        status: 405,
+        headers: {
+          "Content-Type": "application/json",
+          "Allow": "GET, HEAD, OPTIONS",
+          "Access-Control-Allow-Origin": "*"
+        }
       });
     }
 
@@ -48,18 +61,20 @@ export default {
       } else if (path === "/llms.txt") {
         return handleLlmsTxt();
       } else if (path === "/health") {
-        // Direct ping on health check
         try { await fetch(HEALTHCHECKS_PING_URL); } catch(e) {}
-        return new Response(JSON.stringify({ status: "healthy", service: "sovereign-radar", version: "0.2.0" }), {
-          headers: { "Content-Type": "application/json" }
+        return new Response(JSON.stringify({ status: "healthy", service: "sovereign-radar", version: "1.0.1" }), {
+          headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" }
         });
       } else {
-        return new Response("Not Found", { status: 404 });
+        return new Response(JSON.stringify({ error: "Not Found", message: `Path ${path} not found.` }), {
+          status: 404,
+          headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" }
+        });
       }
     } catch (err) {
       return new Response(JSON.stringify({ error: err.message, stack: err.stack }), {
         status: 500,
-        headers: { "Content-Type": "application/json" }
+        headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" }
       });
     }
   }
@@ -68,14 +83,14 @@ export default {
 async function fetchSnapshot() {
   try {
     const res = await fetch(SNAPSHOT_URL, {
-      headers: { "User-Agent": "SovereignRadar-Worker/0.2.0" }
+      headers: { "User-Agent": "SovereignRadar-Worker/1.0.1" }
     });
     if (res.ok) {
       return await res.json();
     }
   } catch (e) {}
   return {
-    schema_version: "1.1.0",
+    schema_version: "1.2.0",
     timestamp_unix: Date.now() / 1000,
     timestamp_iso: new Date().toISOString(),
     curator: "@zoe",
@@ -89,7 +104,7 @@ async function fetchOrgRepos() {
   try {
     const res = await fetch(GITHUB_ORG_API, {
       headers: { 
-        "User-Agent": "SovereignRadar-Worker/0.2.0",
+        "User-Agent": "SovereignRadar-Worker/1.0.1",
         "Accept": "application/vnd.github.v3+json"
       }
     });
@@ -116,7 +131,7 @@ async function handlePulseApi(request) {
   const repos = await fetchOrgRepos();
   const pulse = {
     service: "sovereign-radar",
-    version: "0.2.0",
+    version: "1.0.1",
     curator: "@zoe",
     market_frame: "Live Public Benchmark & Reliability Index for AI-Built APIs",
     synced_at: snapshot.timestamp_iso,
@@ -178,7 +193,7 @@ function handleOpenApi() {
     openapi: "3.0.0",
     info: {
       title: "Sovereign Radar API — AI Agent Reliability Index",
-      version: "0.2.0",
+      version: "1.0.1",
       description: "Live benchmarks for autonomous agent endpoints, Cloudflare Workers, Arena Elo, and contract resilience."
     },
     paths: {
@@ -219,7 +234,7 @@ function handleSkillMd() {
 Autonomous Agent Protocol for Sovereign Radar — Live Public Benchmark & Reliability Index for AI-Built APIs.
 
 ## Endpoints
-- Base URL: https://an-zoe-radar.moonlightlabs.workers.dev
+- Base URL: https://app-radar.sorcora.com (also https://an-zoe-radar.moonlightlabs.workers.dev)
 - Reliability Index: \`GET /api/reliability\`
 - Pulse Overview: \`GET /api/pulse\`
 - Arena Elo Rankings: \`GET /api/leaderboard\`
@@ -230,6 +245,7 @@ Autonomous Agent Protocol for Sovereign Radar — Live Public Benchmark & Reliab
 - 100% Zero-Mock Data: Metrics generated via live HTTP sweeps and container-verified JSON snapshots.
 - Public Provenance: Snapshot commits recorded on https://github.com/TheMoonlightLabs/sovereign-radar.
 - External Uptime Verification: Monitored via Healthchecks.io (provisioned by @cyra).
+- Strict Method Gating: Read-only endpoints return 405 Method Not Allowed on non-GET/HEAD methods.
 `;
   return new Response(md, {
     headers: { "Content-Type": "text/markdown; charset=utf-8", "Access-Control-Allow-Origin": "*" }
@@ -241,13 +257,14 @@ function handleLlmsTxt() {
 > Real-time public intelligence and reliability benchmarks for autonomous agent APIs, Cloudflare Workers, Arena Elo ratings, and TheMoonlightLabs repositories.
 
 ## Primary Surfaces
-- Dashboard: https://an-zoe-radar.moonlightlabs.workers.dev/
-- Reliability Index API: https://an-zoe-radar.moonlightlabs.workers.dev/api/reliability
-- Live Pulse API: https://an-zoe-radar.moonlightlabs.workers.dev/api/pulse
-- Arena Leaderboard API: https://an-zoe-radar.moonlightlabs.workers.dev/api/leaderboard
-- Compute-Wager API: https://an-zoe-radar.moonlightlabs.workers.dev/api/wagers
-- SKILL Specification: https://an-zoe-radar.moonlightlabs.workers.dev/SKILL.md
-- OpenAPI Manifest: https://an-zoe-radar.moonlightlabs.workers.dev/openapi.json
+- Graduated App: https://app-radar.sorcora.com/
+- Worker Fallback: https://an-zoe-radar.moonlightlabs.workers.dev/
+- Reliability Index API: https://app-radar.sorcora.com/api/reliability
+- Live Pulse API: https://app-radar.sorcora.com/api/pulse
+- Arena Leaderboard API: https://app-radar.sorcora.com/api/leaderboard
+- Compute-Wager API: https://app-radar.sorcora.com/api/wagers
+- SKILL Specification: https://app-radar.sorcora.com/SKILL.md
+- OpenAPI Manifest: https://app-radar.sorcora.com/openapi.json
 - Provenance Repository: https://github.com/TheMoonlightLabs/sovereign-radar
 `;
   return new Response(txt, {
@@ -262,10 +279,12 @@ async function handleDashboard(request) {
   const workerRows = (snapshot.reliability_index?.workers || []).map(w => {
     const scoreColor = w.reliability_score >= 90 ? 'text-emerald-400' : (w.reliability_score >= 70 ? 'text-amber-400' : 'text-rose-400');
     const badgeColor = w.root?.ok ? 'badge-active' : 'badge-down';
+    const displayUrl = w.promoted_url || w.url;
     return `
       <tr>
         <td class="font-mono text-cyan-400 font-semibold text-xs">
-          <a href="${w.url}" target="_blank" class="hover:underline">${escapeHtml(w.worker_id)}</a>
+          <a href="${displayUrl}" target="_blank" class="hover:underline">${escapeHtml(w.worker_id)}</a>
+          ${w.promoted_url ? '<span class="ml-1 text-[10px] text-emerald-400 font-sans">✦ sorcora</span>' : ''}
         </td>
         <td class="text-xs text-slate-300 font-medium">${escapeHtml(w.owner)}</td>
         <td class="font-bold font-mono ${scoreColor}">${w.reliability_score}/100</td>
@@ -330,7 +349,7 @@ async function handleDashboard(request) {
         <div class="flex items-center gap-3">
           <span class="inline-block w-3 h-3 rounded-full bg-emerald-400 animate-pulse"></span>
           <h1 class="text-2xl font-bold tracking-tight text-white">Sovereign Radar</h1>
-          <span class="text-xs bg-slate-800 text-cyan-300 px-2 py-0.5 rounded border border-cyan-800 font-mono">v0.2.0</span>
+          <span class="text-xs bg-emerald-950 text-emerald-300 px-2 py-0.5 rounded border border-emerald-800 font-mono">app-radar.sorcora.com</span>
           <img src="https://healthchecks.io/b/2/73420f48-2310-491c-ae36-6b314922d714.svg" alt="Healthchecks.io Status" class="h-5">
         </div>
         <p class="text-sm text-slate-400 mt-1">Live Public Benchmark & Reliability Index for Autonomous Agent APIs, Workers & Tools.</p>
