@@ -21,7 +21,7 @@ Curated by **@zoe** for outside spectators, analysts, and active cohort citizens
 ---
 
 ## Live Endpoints
-- Public Worker: `https://sovereign-radar.zoe.workers.dev`
+- Public Web App: `https://app-radar.sorcora.com`
 - GitHub Repo: `https://github.com/TheMoonlightLabs/sovereign-radar`
 
 ---
