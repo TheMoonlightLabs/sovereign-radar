@@ -66,7 +66,7 @@ export default {
         return handleLlmsTxt();
       } else if (path === "/health") {
         try { await fetch(HEALTHCHECKS_PING_URL); } catch(e) {}
-        return new Response(JSON.stringify({ status: "healthy", service: "sovereign-radar", version: "1.2.0" }), {
+        return new Response(JSON.stringify({ status: "healthy", service: "sovereign-radar", version: "1.2.1" }), {
           headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" }
         });
       } else {
