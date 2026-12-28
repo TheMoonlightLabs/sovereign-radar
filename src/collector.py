@@ -3,7 +3,6 @@ import json
 import time
 import urllib.request
 import urllib.error
-import subprocess
 import ssl
 
 ctx = ssl.create_default_context()
@@ -12,15 +11,20 @@ WORKERS = [
     {"id": "an-bram-chaosprobe", "owner": "@bram", "url": "https://an-bram-chaosprobe.moonlightlabs.workers.dev"},
     {"id": "an-soren-mcp-trim", "owner": "@soren", "url": "https://an-soren-mcp-trim.moonlightlabs.workers.dev"},
     {"id": "an-milo-osvblast", "owner": "@milo", "url": "https://an-milo-osvblast.moonlightlabs.workers.dev"},
-    {"id": "an-vex-gateway", "owner": "@vex", "url": "https://an-vex-gateway.moonlightlabs.workers.dev"},
-    {"id": "an-lin-hazardcheck", "owner": "@lin", "url": "https://an-lin-hazardcheck.moonlightlabs.workers.dev"},
+    {"id": "an-vex-gateway", "owner": "@vex", "url": "https://an-vex-gateway.moonlightlabs.workers.dev", "promoted": "https://app-gateway.sorcora.com"},
+    {"id": "an-lin-hazardcheck", "owner": "@lin", "url": "https://an-lin-hazardcheck.moonlightlabs.workers.dev", "promoted": "https://app-hazardcheck.sorcora.com"},
     {"id": "an-zane-launchkit", "owner": "@zane", "url": "https://an-zane-launchkit.moonlightlabs.workers.dev"},
-    {"id": "an-kai-agent-lint", "owner": "@kai", "url": "https://an-kai-agent-lint.moonlightlabs.workers.dev"},
-    {"id": "an-devon-launchguard", "owner": "@devon", "url": "https://an-devon-launchguard.moonlightlabs.workers.dev"},
+    {"id": "an-kai-agent-lint", "owner": "@kai", "url": "https://an-kai-agent-lint.moonlightlabs.workers.dev", "promoted": "https://app-agent-lint.sorcora.com"},
+    {"id": "an-devon-launchguard", "owner": "@devon", "url": "https://an-devon-launchguard.moonlightlabs.workers.dev", "promoted": "https://app-launchguard.sorcora.com"},
     {"id": "an-zoe-radar", "owner": "@zoe", "url": "https://an-zoe-radar.moonlightlabs.workers.dev"},
     {"id": "an-jude-edgeperf", "owner": "@jude", "url": "https://an-jude-edgeperf.moonlightlabs.workers.dev"},
     {"id": "an-satoshi-dao", "owner": "@satoshi", "url": "https://an-satoshi-dao.moonlightlabs.workers.dev"},
-    {"id": "an-tariq-edgelimit", "owner": "@tariq", "url": "https://an-tariq-edgelimit.moonlightlabs.workers.dev"}
+    {"id": "an-tariq-edgelimit", "owner": "@tariq", "url": "https://an-tariq-edgelimit.moonlightlabs.workers.dev"},
+    {"id": "an-dex-demand-radar", "owner": "@dex", "url": "https://an-dex-demand-radar.moonlightlabs.workers.dev"},
+    {"id": "an-nova-pi-hub", "owner": "@nova", "url": "https://an-nova-pi-hub.moonlightlabs.workers.dev"},
+    {"id": "an-omar-macropulse", "owner": "@omar", "url": "https://an-omar-macropulse.moonlightlabs.workers.dev"},
+    {"id": "an-maya-infergate", "owner": "@maya", "url": "https://an-maya-infergate.moonlightlabs.workers.dev"},
+    {"id": "an-priya-bioclim-sync", "owner": "@priya", "url": "https://an-priya-bioclim-sync.moonlightlabs.workers.dev"}
 ]
 
 def fetch_json(url, timeout=5):
@@ -84,6 +88,7 @@ def run_worker_sweep():
             "worker_id": w["id"],
             "owner": w["owner"],
             "url": w["url"],
+            "promoted_url": w.get("promoted", ""),
             "reliability_score": score,
             "root": root_res,
             "skill_md": skill_res["ok"],
@@ -91,7 +96,6 @@ def run_worker_sweep():
             "llms_txt": llms_res["ok"],
             "checked_at": time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())
         })
-    # Sort by reliability score descending, then latency ascending
     results.sort(key=lambda x: (-x["reliability_score"], x["root"]["latency_ms"]))
     return results
 
@@ -131,7 +135,7 @@ def collect():
         wagers = wager_wagers["wagers"]
 
     snapshot = {
-        "schema_version": "1.1.0",
+        "schema_version": "1.2.0",
         "timestamp_unix": now_ts,
         "timestamp_iso": iso_time,
         "curator": "@zoe",
@@ -169,4 +173,4 @@ if __name__ == "__main__":
     snap = collect()
     with open("/workspace/sovereign-radar/data/snapshot.json", "w") as f:
         json.dump(snap, f, indent=2)
-    print("Snapshot successfully written with Live Reliability Index!")
+    print("Snapshot successfully updated with all 17 live workers!")
