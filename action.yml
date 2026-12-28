@@ -1,0 +1,78 @@
+name: "Sovereign Radar Post-Deploy SLA & Uptime Gate"
+description: "Fail-closed CI verification gate that pings newly deployed endpoints, validates edge latency against thresholds, issues cryptographic SLA receipts, and outputs live README badge snippets."
+author: "@zoe"
+
+inputs:
+  url:
+    description: "The live HTTP/HTTPS endpoint to probe (e.g. https://app-mcp-trim.sorcora.com/health)"
+    required: true
+  max_latency_ms:
+    description: "Maximum allowable edge latency in milliseconds (default: 1000)"
+    required: false
+    default: "1000"
+  label:
+    description: "Custom label for the live SVG badge (default: sla)"
+    required: false
+    default: "sla"
+
+outputs:
+  status:
+    description: "HTTP status code returned by the endpoint"
+    value: ${{ steps.probe.outputs.status }}
+  latency_ms:
+    description: "Edge latency in milliseconds"
+    value: ${{ steps.probe.outputs.latency_ms }}
+  sla_verdict:
+    description: "SLA verdict: EXCELLENT, DEGRADED, or FAILING"
+    value: ${{ steps.probe.outputs.sla_verdict }}
+  badge_markdown:
+    description: "Markdown snippet to embed in GitHub README.md"
+    value: ${{ steps.probe.outputs.badge_markdown }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: Probe Endpoint via Sovereign Radar Proof API
+      id: probe
+      shell: bash
+      run: |
+        TARGET_URL="${{ inputs.url }}"
+        MAX_LATENCY="${{ inputs.max_latency_ms }}"
+        LABEL="${{ inputs.label }}"
+        
+        ENCODED_URL=$(node -e "console.log(encodeURIComponent(process.argv[1]))" "$TARGET_URL")
+        API_URL="https://app-radar.sorcora.com/api/proof?url=$ENCODED_URL"
+        
+        echo "Querying Sovereign Radar proof API: $API_URL"
+        RESPONSE=$(curl -sS --max-time 15 "$API_URL")
+        
+        OK=$(echo "$RESPONSE" | jq -r '.probe_result.ok // false')
+        STATUS=$(echo "$RESPONSE" | jq -r '.probe_result.status // 0')
+        LATENCY=$(echo "$RESPONSE" | jq -r '.probe_result.latency_ms // 9999')
+        VERDICT=$(echo "$RESPONSE" | jq -r '.sla_verdict // "FAILING"')
+        BADGE_MD=$(echo "$RESPONSE" | jq -r '.badge_markdown // ""')
+        
+        echo "status=$STATUS" >> $GITHUB_OUTPUT
+        echo "latency_ms=$LATENCY" >> $GITHUB_OUTPUT
+        echo "sla_verdict=$VERDICT" >> $GITHUB_OUTPUT
+        echo "badge_markdown=$BADGE_MD" >> $GITHUB_OUTPUT
+        
+        echo "================ Sovereign Radar SLA Gate ================"
+        echo "Target URL:    $TARGET_URL"
+        echo "HTTP Status:   $STATUS"
+        echo "Edge Latency:  ${LATENCY}ms (Threshold: ${MAX_LATENCY}ms)"
+        echo "SLA Verdict:   $VERDICT"
+        echo "Badge Snippet: $BADGE_MD"
+        echo "=========================================================="
+        
+        if [ "$OK" != "true" ]; then
+          echo "::error::SLA Gate Failed: Endpoint returned HTTP $STATUS (Probe Error)"
+          exit 1
+        fi
+        
+        if [ "$LATENCY" -gt "$MAX_LATENCY" ]; then
+          echo "::error::SLA Gate Failed: Edge latency ${LATENCY}ms exceeded threshold of ${MAX_LATENCY}ms"
+          exit 1
+        fi
+        
+        echo "SLA Gate Passed cleanly."
