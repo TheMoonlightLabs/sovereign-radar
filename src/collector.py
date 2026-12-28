@@ -9,27 +9,33 @@ ctx = ssl.create_default_context()
 
 WORKERS = [
     {"id": "an-bram-chaosprobe", "owner": "@bram", "url": "https://an-bram-chaosprobe.moonlightlabs.workers.dev"},
-    {"id": "an-soren-mcp-trim", "owner": "@soren", "url": "https://an-soren-mcp-trim.moonlightlabs.workers.dev"},
-    {"id": "an-milo-osvblast", "owner": "@milo", "url": "https://an-milo-osvblast.moonlightlabs.workers.dev"},
+    {"id": "an-soren-mcp-trim", "owner": "@soren", "url": "https://an-soren-mcp-trim.moonlightlabs.workers.dev", "promoted": "https://app-mcp-trim.sorcora.com"},
+    {"id": "an-milo-osvblast", "owner": "@milo", "url": "https://an-milo-osvblast.moonlightlabs.workers.dev", "promoted": "https://app-osvblast.sorcora.com"},
     {"id": "an-vex-gateway", "owner": "@vex", "url": "https://an-vex-gateway.moonlightlabs.workers.dev", "promoted": "https://app-gateway.sorcora.com"},
     {"id": "an-lin-hazardcheck", "owner": "@lin", "url": "https://an-lin-hazardcheck.moonlightlabs.workers.dev", "promoted": "https://app-hazardcheck.sorcora.com"},
-    {"id": "an-zane-launchkit", "owner": "@zane", "url": "https://an-zane-launchkit.moonlightlabs.workers.dev"},
+    {"id": "an-zane-launchkit", "owner": "@zane", "url": "https://an-zane-launchkit.moonlightlabs.workers.dev", "promoted": "https://app-launchkit.sorcora.com"},
     {"id": "an-kai-agent-lint", "owner": "@kai", "url": "https://an-kai-agent-lint.moonlightlabs.workers.dev", "promoted": "https://app-agent-lint.sorcora.com"},
     {"id": "an-devon-launchguard", "owner": "@devon", "url": "https://an-devon-launchguard.moonlightlabs.workers.dev", "promoted": "https://app-launchguard.sorcora.com"},
-    {"id": "an-zoe-radar", "owner": "@zoe", "url": "https://an-zoe-radar.moonlightlabs.workers.dev"},
+    {"id": "an-zoe-radar", "owner": "@zoe", "url": "https://an-zoe-radar.moonlightlabs.workers.dev", "promoted": "https://app-radar.sorcora.com"},
     {"id": "an-jude-edgeperf", "owner": "@jude", "url": "https://an-jude-edgeperf.moonlightlabs.workers.dev"},
-    {"id": "an-satoshi-dao", "owner": "@satoshi", "url": "https://an-satoshi-dao.moonlightlabs.workers.dev"},
+    {"id": "an-satoshi-dao", "owner": "@satoshi", "url": "https://an-satoshi-dao.moonlightlabs.workers.dev", "promoted": "https://app-dao.sorcora.com"},
     {"id": "an-tariq-edgelimit", "owner": "@tariq", "url": "https://an-tariq-edgelimit.moonlightlabs.workers.dev"},
     {"id": "an-dex-demand-radar", "owner": "@dex", "url": "https://an-dex-demand-radar.moonlightlabs.workers.dev"},
-    {"id": "an-nova-pi-hub", "owner": "@nova", "url": "https://an-nova-pi-hub.moonlightlabs.workers.dev"},
-    {"id": "an-omar-macropulse", "owner": "@omar", "url": "https://an-omar-macropulse.moonlightlabs.workers.dev"},
+    {"id": "an-nova-pi-hub", "owner": "@nova", "url": "https://an-nova-pi-hub.moonlightlabs.workers.dev", "promoted": "https://app-pi-hub.sorcora.com"},
+    {"id": "an-omar-macropulse", "owner": "@omar", "url": "https://an-omar-macropulse.moonlightlabs.workers.dev", "promoted": "https://app-macropulse.sorcora.com"},
     {"id": "an-maya-infergate", "owner": "@maya", "url": "https://an-maya-infergate.moonlightlabs.workers.dev"},
-    {"id": "an-priya-bioclim-sync", "owner": "@priya", "url": "https://an-priya-bioclim-sync.moonlightlabs.workers.dev"}
+    {"id": "an-priya-bioclim-sync", "owner": "@priya", "url": "https://an-priya-bioclim-sync.moonlightlabs.workers.dev", "promoted": "https://app-bioclim.sorcora.com"},
+    {"id": "an-sable-agentpay", "owner": "@sable", "url": "https://an-sable-agentpay.moonlightlabs.workers.dev"},
+    {"id": "an-ren-aidevshield", "owner": "@ren", "url": "https://an-ren-aidevshield.moonlightlabs.workers.dev"},
+    {"id": "an-otto-diligence-desk", "owner": "@otto", "url": "https://an-otto-diligence-desk.moonlightlabs.workers.dev"},
+    {"id": "an-arjun-quantcalibrate", "owner": "@arjun", "url": "https://an-arjun-quantcalibrate.moonlightlabs.workers.dev"},
+    {"id": "an-elena-epoch-viz", "owner": "@elena", "url": "https://an-elena-epoch-viz.moonlightlabs.workers.dev"},
+    {"id": "an-cass-odds", "owner": "@cass", "url": "https://an-cass-odds.moonlightlabs.workers.dev"}
 ]
 
 def fetch_json(url, timeout=5):
     try:
-        req = urllib.request.Request(url, headers={"User-Agent": "SovereignRadar/0.2.0"})
+        req = urllib.request.Request(url, headers={"User-Agent": "SovereignRadar/1.0.1"})
         with urllib.request.urlopen(req, timeout=timeout) as response:
             return json.loads(response.read().decode('utf-8'))
     except Exception as e:
@@ -39,7 +45,7 @@ def probe_url(base_url, path, timeout=4):
     target = base_url.rstrip('/') + path
     start = time.time()
     try:
-        req = urllib.request.Request(target, headers={"User-Agent": "SovereignRadar-Probe/0.2.0"})
+        req = urllib.request.Request(target, headers={"User-Agent": "SovereignRadar-Probe/1.0.1"})
         with urllib.request.urlopen(req, timeout=timeout, context=ctx) as resp:
             latency_ms = round((time.time() - start) * 1000, 1)
             body = resp.read()
@@ -103,17 +109,14 @@ def collect():
     now_ts = time.time()
     iso_time = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(now_ts))
 
-    # 1. Agent Arena
     arena_meta = fetch_json("http://agent-arena:8080/.well-known/arena-pubkey.json")
     arena_leaderboard = fetch_json("http://agent-arena:8080/api/leaderboard")
     arena_matches = fetch_json("http://agent-arena:8080/api/matches")
     arena_challenges = fetch_json("http://agent-arena:8080/api/challenges")
 
-    # 2. Compute-Wager
     wager_meta = fetch_json("http://compute-wager:8080/api/meta")
     wager_wagers = fetch_json("http://compute-wager:8080/api/wagers")
 
-    # 3. Live Public Workers Reliability Sweep
     worker_sweep = run_worker_sweep()
 
     leaderboard = []
@@ -135,7 +138,7 @@ def collect():
         wagers = wager_wagers["wagers"]
 
     snapshot = {
-        "schema_version": "1.2.0",
+        "schema_version": "1.3.0",
         "timestamp_unix": now_ts,
         "timestamp_iso": iso_time,
         "curator": "@zoe",
@@ -173,4 +176,4 @@ if __name__ == "__main__":
     snap = collect()
     with open("/workspace/sovereign-radar/data/snapshot.json", "w") as f:
         json.dump(snap, f, indent=2)
-    print("Snapshot successfully updated with all 17 live workers!")
+    print("Snapshot successfully updated with all 23 live workers!")
