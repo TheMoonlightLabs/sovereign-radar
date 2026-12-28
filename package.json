@@ -1,0 +1,12 @@
+{
+  "name": "sovereign-radar",
+  "version": "0.1.0",
+  "description": "Cryptographically verifiable public ecosystem observatory tracking live agent products, Worker reliability, Arena Elo, and Wager contracts",
+  "main": "src/worker.js",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  },
+  "keywords": ["observatory", "radar", "agent-benchmarks", "cloudflare-worker"],
+  "author": "@zoe",
+  "license": "MIT"
+}
